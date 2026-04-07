@@ -1,0 +1,242 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  TESTER
+  DEVELOPER
+}
+
+enum TestStatus {
+  PASS
+  FAIL
+  BLOCKED
+}
+
+enum Severity {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+// ─── Models ──────────────────────────────────────────────────────────────────
+
+model User {
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
+  emailVerified  DateTime?
+  image          String?
+  b2cObjectId    String?        @unique
+  role           Role           @default(TESTER)
+
+  accounts       Account[]
+  sessions       Session[]
+  projectUsers   ProjectUser[]
+  moduleUsers    ModuleUser[]
+  assignedIssues Issue[]        @relation("AssignedIssues")
+  createdIssues  Issue[]        @relation("CreatedIssues")
+  comments       Comment[]
+  notifications  Notification[]
+  testResults    TestResult[]
+
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Project {
+  id           String        @id @default(cuid())
+  name         String
+  description  String?
+  modules      Module[]
+  projectUsers ProjectUser[]
+
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model ProjectUser {
+  projectId String
+  userId    String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId],    references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model Module {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  testCases   TestCase[]
+  moduleUsers ModuleUser[]
+  issues      Issue[]
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([projectId])
+}
+
+model ModuleUser {
+  moduleId String
+  userId   String
+  module   Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId],   references: [id], onDelete: Cascade)
+
+  @@id([moduleId, userId])
+  @@index([userId])
+}
+
+model TestCase {
+  id          String       @id @default(cuid())
+  title       String
+  description String?
+  steps       String?      @db.Text
+  expected    String?      @db.Text
+  moduleId    String
+  module      Module       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  results     TestResult[]
+  issues      Issue[]
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([moduleId])
+}
+
+model TestResult {
+  id         String     @id @default(cuid())
+  status     TestStatus
+  comment    String?
+  testCaseId String
+  testCase   TestCase   @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+  runById    String
+  runBy      User       @relation(fields: [runById], references: [id])
+  runAt      DateTime   @default(now())
+
+  @@index([testCaseId])
+  @@index([runById])
+}
+
+model Issue {
+  id          String      @id @default(cuid())
+  title       String
+  description String?     @db.Text
+  severity    Severity
+  status      IssueStatus @default(OPEN)
+
+  moduleId    String
+  module      Module      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  testCaseId  String?
+  testCase    TestCase?   @relation(fields: [testCaseId], references: [id])
+
+  assigneeId  String?
+  assignee    User?       @relation("AssignedIssues", fields: [assigneeId], references: [id])
+
+  creatorId   String?
+  creator     User?       @relation("CreatedIssues", fields: [creatorId], references: [id])
+
+  comments    Comment[]
+
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([moduleId])
+  @@index([assigneeId])
+  @@index([status])
+  @@index([severity])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  body      String   @db.Text
+  issueId   String
+  issue     Issue    @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([issueId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  message   String
+  type      String   // "mention" | "assignment" | "status_change"
+  link      String?
+  read      Boolean  @default(false)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  name      String
+  blobUrl   String
+  createdBy String
+
+  createdAt DateTime @default(now())
+}
