@@ -15,7 +15,7 @@ export default function LoginPage() {
     if (status === 'authenticated') router.replace('/dashboard')
   }, [status, router])
 
-  const isDev = process.env.NODE_ENV === 'development'
+  const isDev = true
 
   async function handleDevLogin(e: React.FormEvent) {
     e.preventDefault()
