@@ -77,7 +77,7 @@ npm run dev
 
 The custom `server.ts` starts Next.js and Socket.io on the same port.
 
-### 5. Open Prisma Studio (optional)
+### 5. Open Prisma Studio
 
 ```bash
 npm run db:studio
